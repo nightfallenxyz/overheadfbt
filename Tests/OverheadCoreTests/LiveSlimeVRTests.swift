@@ -18,7 +18,7 @@ final class LiveSlimeVRTests: XCTestCase {
         var engine = TrackingEngine()
         var bent = supinePose
         bent[.leftKnee] = [0.1, 0.17]; bent[.leftAnkle] = [0.1, 0.45]
-        let skeleton = run(&engine, bent)
+        let skeleton = track(&engine, bent)
 
         var settings = SlimeVRSettings()
         settings.host = host
@@ -61,7 +61,7 @@ final class LiveSlimeVRTests: XCTestCase {
         let connection = SlimeVRConnection()
         await connection.start(settings)
         var engine = TrackingEngine()
-        try await pump(connection, run(&engine, supinePose), seconds: 2)
+        try await pump(connection, track(&engine, supinePose), seconds: 2)
         let status = await connection.snapshot()
         XCTAssertNotEqual(status.state, .connected)
         XCTAssertNotEqual(status.state, .serverReachable)

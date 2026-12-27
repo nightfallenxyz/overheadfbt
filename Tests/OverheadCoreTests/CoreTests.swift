@@ -23,7 +23,7 @@ func observe(_ pose: [JointName: SIMD2<Float>], _ c: BedCalibration) -> [JointNa
     }
 }
 
-func run(_ engine: inout TrackingEngine, _ pose: [JointName: SIMD2<Float>], frames: Int = 30, start: Double = 0) -> Skeleton {
+func track(_ engine: inout TrackingEngine, _ pose: [JointName: SIMD2<Float>], frames: Int = 30, start: Double = 0) -> Skeleton {
     var s = Skeleton()
     for i in 0..<frames {
         s = engine.update(observations: observe(pose, engine.calibration), at: start + Double(i) / 30)
@@ -42,7 +42,7 @@ final class CoreTests: XCTestCase {
 
     func testSupineSkeletonAndRotations() {
         var engine = TrackingEngine()
-        let s = run(&engine, supinePose)
+        let s = track(&engine, supinePose)
         XCTAssertEqual(s.orientation, .supine)
         XCTAssertEqual(s.trackers.count, TrackerPoint.allCases.count)
         let waist = s.tracker(.waist)!.rotation
@@ -58,14 +58,14 @@ final class CoreTests: XCTestCase {
         var engine = TrackingEngine()
         var prone = supinePose
         for (k, v) in prone { prone[k] = [-v.x, v.y] }
-        XCTAssertEqual(run(&engine, prone, frames: 60).orientation, .prone)
+        XCTAssertEqual(track(&engine, prone, frames: 60).orientation, .prone)
 
         for (headX, expected) in [(Float(0.08), BodyOrientation.leftSide), (-0.08, .rightSide)] {
             engine = TrackingEngine()
             var side = supinePose
             side[.leftShoulder] = [0.02, -0.52]; side[.rightShoulder] = [-0.02, -0.52]
             side[.head] = [headX, -0.72]
-            XCTAssertEqual(run(&engine, side, frames: 60).orientation, expected)
+            XCTAssertEqual(track(&engine, side, frames: 60).orientation, expected)
         }
     }
 
@@ -74,7 +74,7 @@ final class CoreTests: XCTestCase {
         var bent = supinePose
         bent[.leftKnee] = [0.1, 0.17]
         bent[.leftAnkle] = [0.1, 0.45]
-        let s = run(&engine, bent)
+        let s = track(&engine, bent)
         XCTAssertGreaterThan(s.point(.leftKnee)!.y, 0.3)
         XCTAssertLessThan(s.point(.leftAnkle)!.y, s.point(.leftKnee)!.y)
         XCTAssertLessThan(s.point(.rightKnee)!.y, 0.15)
@@ -84,7 +84,7 @@ final class CoreTests: XCTestCase {
         var engine = TrackingEngine()
         var up = supinePose
         up[.leftElbow] = [0.2, -0.8]; up[.leftWrist] = [0.2, -1.05]
-        let s = run(&engine, up)
+        let s = track(&engine, up)
         let q = s.tracker(.leftElbow)!.rotation
         XCTAssertTrue(q.real.isFinite)
         XCTAssertLessThan(q.act([0, -1, 0]).z, -0.8)
@@ -92,12 +92,12 @@ final class CoreTests: XCTestCase {
 
     func testOcclusionIsNotFabricated() {
         var engine = TrackingEngine()
-        _ = run(&engine, supinePose)
+        _ = track(&engine, supinePose)
         var hidden = supinePose
         hidden[.leftAnkle] = nil
-        let brief = run(&engine, hidden, frames: 2, start: 1.0)
+        let brief = track(&engine, hidden, frames: 2, start: 1.0)
         XCTAssertTrue(brief.joints[.leftAnkle]!.isPredicted)
-        let long = run(&engine, hidden, frames: 30, start: 1.1)
+        let long = track(&engine, hidden, frames: 30, start: 1.1)
         XCTAssertFalse(long.joints[.leftAnkle]!.isTracked)
         XCTAssertNil(long.joints[.leftAnkle]!.position3D)
         XCTAssertNil(long.tracker(.leftFoot))
@@ -127,7 +127,7 @@ final class CoreTests: XCTestCase {
 
     func testVRChatMessages() {
         var engine = TrackingEngine()
-        let s = run(&engine, supinePose)
+        let s = track(&engine, supinePose)
         let messages = VRChatOSC.messages(skeleton: s, assignment: VRChatOSC.defaultAssignment, sendHeadReference: true)
         XCTAssertEqual(messages.count, 17)
         XCTAssertEqual(messages.first?.address, "/tracking/trackers/1/position")
