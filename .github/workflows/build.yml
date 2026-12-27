@@ -21,21 +21,17 @@ jobs:
           curl -fsSL -o /tmp/slimevr.jar https://github.com/SlimeVR/SlimeVR-Server/releases/download/v21.1.0/slimevr.jar
           config="$HOME/Library/Application Support/dev.slimevr.SlimeVR"
           mkdir -p "$config" /tmp/slime && cd /tmp/slime
-          # First run writes the default config; then VMC input is switched on.
-          (sleep 25) | java -jar /tmp/slimevr.jar run > first.log 2>&1 & first=$!
-          sleep 20; kill $first || true; pkill -f slimevr.jar || true; sleep 3
-          file=$(find "$HOME" -name vrconfig.yml -path '*slimevr*' 2>/dev/null | head -1)
-          test -n "$file" || { cat first.log; exit 1; }
-          perl -0pi -e 's/(vmc:\n\s+enabled: )false/${1}true/' "$file"
-          (sleep 2000) | nohup java -jar /tmp/slimevr.jar run > server.log 2>&1 &
-          sleep 20; cat server.log
+          printf -- '---\nmodelVersion: "15"\nvmc:\n  enabled: true\n  portIn: 39540\n  portOut: 39539\n  address: "127.0.0.1"\n' > "$config/vrconfig.yml"
+          nohup java -jar /tmp/slimevr.jar run < /dev/null > server.log 2>&1 &
+          sleep 20
+          grep -q "Listening to port 39540" server.log || { cat server.log; exit 1; }
       - name: Test (includes the live SlimeVR Server tests)
         env:
           SLIMEVR_HOST: 127.0.0.1
         run: swift test
       - name: SlimeVR server log
         if: always()
-        run: tail -60 /tmp/slime/server.log || true
+        run: grep -v PortUnreachable /tmp/slime/server.log | tail -60 || true
       - name: Build app
         run: |
           brew install xcodegen
