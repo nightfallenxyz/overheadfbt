@@ -1,0 +1,105 @@
+import CoreMedia
+import Foundation
+import QuartzCore
+import OverheadCore
+
+struct PipelineStats: Equatable {
+    var cameraFPS: Double = 0
+    var inferenceFPS: Double = 0
+    var latencyMS: Double = 0
+    var use3D = false
+    var thermal = "Normal"
+}
+
+/// Runs on the camera queue: pose detection, tracking and recording. One frame at a time.
+final class TrackingPipeline: @unchecked Sendable {
+    private let lock = NSLock()
+    private let estimator = PoseEstimator()
+    private var engine = TrackingEngine()
+    private var use3D = true
+    private var writer: SessionWriter?
+    private var frame = 0
+    private var cameraCount = 0
+    private var inferenceCount = 0
+    private var windowStart = CACurrentMediaTime()
+    private var stats = PipelineStats()
+    private var hint: [JointName: Float] = [:]
+    private var hintTime: TimeInterval = 0
+    var onSkeleton: ((Skeleton, PipelineStats) -> Void)?
+
+    func apply(_ config: AppConfiguration) {
+        lock.lock(); defer { lock.unlock() }
+        engine.calibration = config.calibration
+        if engine.filter.minCutoff != config.minCutoff { engine.filter.minCutoff = config.minCutoff }
+        if engine.filter.beta != config.beta { engine.filter.beta = config.beta }
+        engine.filter.minimumConfidence = config.minimumConfidence
+        use3D = config.use3D
+    }
+
+    func setOrientationOverride(_ value: BodyOrientation?) {
+        lock.lock(); defer { lock.unlock() }
+        engine.orientationOverride = value
+    }
+
+    func reset() {
+        lock.lock(); defer { lock.unlock() }
+        engine.reset()
+        hint = [:]
+    }
+
+    func startRecording(url: URL, calibration: BedCalibration) throws {
+        let w = try SessionWriter(url: url, header: RecordingHeader(calibration: calibration))
+        lock.lock(); writer = w; lock.unlock()
+    }
+
+    func stopRecording() {
+        lock.lock(); defer { lock.unlock() }
+        writer?.close()
+        writer = nil
+    }
+
+    func process(_ sample: CMSampleBuffer) {
+        guard let buffer = CMSampleBufferGetImageBuffer(sample) else { return }
+        frame += 1
+        cameraCount += 1
+        let thermal = ProcessInfo.processInfo.thermalState
+        let divider: Int
+        switch thermal {
+        case .serious: divider = 2; stats.thermal = "Hot: half rate"
+        case .critical: divider = 4; stats.thermal = "Critical: quarter rate"
+        default: divider = 1; stats.thermal = "Normal"
+        }
+        let now = CACurrentMediaTime()
+        if now - windowStart >= 1 {
+            stats.cameraFPS = Double(cameraCount) / (now - windowStart)
+            stats.inferenceFPS = Double(inferenceCount) / (now - windowStart)
+            cameraCount = 0; inferenceCount = 0; windowStart = now
+        }
+        if frame % divider != 0 { return }
+
+        lock.lock()
+        var calibration = engine.calibration
+        let wants3D = use3D && thermal != .serious && thermal != .critical
+        lock.unlock()
+        calibration.imageAspect = Float(CVPixelBufferGetWidth(buffer)) / Float(CVPixelBufferGetHeight(buffer))
+        let orientation = PoseEstimator.orientation(headDirection: calibration.headDirection)
+        let observations = estimator.detect2D(buffer, orientation: orientation)
+        if wants3D && frame % 6 == 0 && !observations.isEmpty {
+            hint = estimator.detectHeights(buffer, orientation: orientation)
+            hintTime = now
+        }
+        if now - hintTime > 0.5 { hint = [:] }
+        inferenceCount += 1
+        stats.use3D = !hint.isEmpty
+
+        lock.lock()
+        let skeleton = engine.update(observations: observations, depthHint: hint, at: now)
+        let captured = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+        let age = CMClockGetTime(CMClockGetHostTimeClock()).seconds - captured
+        stats.latencyMS = max(0, age * 1000)
+        try? writer?.append(RecordedFrame(skeleton: skeleton, cameraFPS: stats.cameraFPS,
+                                          inferenceFPS: stats.inferenceFPS, latencyMS: stats.latencyMS))
+        lock.unlock()
+        onSkeleton?(skeleton, stats)
+    }
+}

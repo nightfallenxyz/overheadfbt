@@ -1,0 +1,75 @@
+import Foundation
+
+public struct VRChatSettings: Codable, Equatable, Sendable {
+    public var host = ""
+    public var port: UInt16 = 9000
+    public var rate: Double = 30
+    public var assignment: [Int: TrackerPoint] = VRChatOSC.defaultAssignment
+    public var sendHeadReference = false
+    public init() {}
+}
+
+public struct VRChatStatus: Sendable {
+    public var running = false
+    public var packetsSent = 0
+    public var error: String?
+    public var activeTrackers = 0
+    public init() {}
+}
+
+/// Sends the latest skeleton to VRChat at a fixed rate. OSC is one-way: nothing confirms reception.
+public final class VRChatConnection: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "vrchat")
+    private var timer: DispatchSourceTimer?
+    private var sender: UDPSender?
+    private var settings = VRChatSettings()
+    private var skeleton = Skeleton()
+    private var received = Date.distantPast
+    private var active = 0
+
+    public init() {}
+
+    public func start(_ settings: VRChatSettings) {
+        queue.sync {
+            stopLocked()
+            self.settings = settings
+            sender = UDPSender(host: settings.host, port: settings.port)
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now(), repeating: 1 / max(1, min(60, settings.rate)))
+            timer.setEventHandler { [weak self] in self?.tick() }
+            self.timer = timer
+            timer.resume()
+        }
+    }
+
+    private func stopLocked() {
+        timer?.cancel(); timer = nil
+        sender?.close(); sender = nil
+        active = 0
+    }
+
+    public func stop() { queue.sync { stopLocked() } }
+
+    public func update(_ skeleton: Skeleton) {
+        queue.async { [self] in self.skeleton = skeleton; received = Date() }
+    }
+
+    private func tick() {
+        guard Date().timeIntervalSince(received) < 0.3 else { active = 0; return }
+        let messages = VRChatOSC.messages(skeleton: skeleton, assignment: settings.assignment,
+                                          sendHeadReference: settings.sendHeadReference)
+        active = messages.filter { $0.address.hasSuffix("/rotation") }.count
+        for m in messages { sender?.send(m.data) }
+    }
+
+    public var status: VRChatStatus {
+        queue.sync {
+            var s = VRChatStatus()
+            s.running = timer != nil
+            s.packetsSent = sender?.sent ?? 0
+            s.error = sender?.lastError
+            s.activeTrackers = active
+            return s
+        }
+    }
+}
