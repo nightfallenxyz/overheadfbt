@@ -60,6 +60,7 @@ final class AppState: ObservableObject {
             do {
                 pipeline.reset()
                 try camera.start(lens: config.lens)
+                if let degrees = camera.fieldOfView { pipeline.setFieldOfView(degrees) }
                 tracking = true
                 UIApplication.shared.isIdleTimerDisabled = true
             } catch {

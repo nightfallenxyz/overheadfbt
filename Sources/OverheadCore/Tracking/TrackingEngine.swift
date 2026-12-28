@@ -18,16 +18,23 @@ public struct TrackingEngine: Sendable {
     public var filter = SkeletonFilter()
     /// nil = automatic.
     public var orientationOverride: BodyOrientation?
-    private var roll: Float = 0
-    private var rotations: [TrackerPoint: simd_quatf] = [:]
+    /// Track hips, knees and ankles only, with a camera that may view the bed from any angle.
+    public var lowerBodyOnly = false
+    var roll: Float = 0
+    var rotations: [TrackerPoint: simd_quatf] = [:]
+    var previousHeight: [JointName: Float] = [:]
+    var spineDown: SIMD3<Float> = [0, 0, 1]
     private var sideSign: Float = 1
 
     public init() {}
 
-    public mutating func reset() { filter.reset(); rotations = [:]; roll = 0 }
+    public mutating func reset() {
+        filter.reset(); rotations = [:]; roll = 0
+        previousHeight = [:]; spineDown = [0, 0, 1]
+    }
 
     /// Height of a joint's centre above the mattress when the limb rests on it.
-    private static func restHeight(_ n: JointName) -> Float {
+    static func restHeight(_ n: JointName) -> Float {
         switch n {
         case .head: return 0.12
         case .neck, .spine, .pelvis, .leftHip, .rightHip, .leftShoulder, .rightShoulder: return 0.10
@@ -40,6 +47,7 @@ public struct TrackingEngine: Sendable {
     /// - Parameter depthHint: height of each joint relative to the pelvis from Vision 3D, metres.
     public mutating func update(observations: [JointName: Observation2D], depthHint: [JointName: Float] = [:],
                                 at time: TimeInterval) -> Skeleton {
+        if lowerBodyOnly { return updateLowerBody(observations, at: time) }
         var obs = observations
         func synthesize(_ name: JointName, _ a: JointName, _ b: JointName, _ t: Float) {
             guard obs[name] == nil, let p = obs[a], let q = obs[b] else { return }

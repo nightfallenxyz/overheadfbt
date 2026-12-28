@@ -29,7 +29,7 @@ struct LiveTrackingView: View {
             HStack {
                 Text(state.skeleton.orientation.label).bold()
                 Spacer()
-                Text("\(JointName.allCases.count - state.skeleton.missingJoints.count)/\(JointName.allCases.count) joints")
+                Text("\(shownJoints.filter { state.skeleton.joints[$0]?.isTracked == true }.count)/\(shownJoints.count) joints")
                 Spacer()
                 Text(String(format: "%.0f fps · %.0f ms", state.stats.inferenceFPS, state.stats.latencyMS))
             }
@@ -57,6 +57,10 @@ struct LiveTrackingView: View {
         .padding(.horizontal)
         .navigationTitle("Live tracking")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var shownJoints: [JointName] {
+        state.config.lowerBodyOnly == true ? TrackingEngine.lowerBodyJoints : JointName.allCases
     }
 
     private var outputSummary: String {

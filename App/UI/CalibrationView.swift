@@ -13,7 +13,7 @@ struct CalibrationView: View {
     var body: some View {
         Form {
             Section("1. Bed corners") {
-                Text("Mount the phone above the bed looking straight down, then drag each marker onto its mattress corner. “Head” is the pillow end; left and right are as seen in the picture with the pillow at the top.")
+                Text("Mount the phone above the bed looking straight down (any angle works in lower-body mode), then drag each marker onto its mattress corner. “Head” is the pillow end; left and right are as seen with the pillow at the top. A corner outside the picture can be dragged into the black margin.")
                     .font(.footnote)
                 cornerEditor.frame(height: 480)
                 HStack {
@@ -94,11 +94,17 @@ struct CalibrationView: View {
 
     private var cornerEditor: some View {
         GeometryReader { geometry in
-            let rect = fittedRect(aspect: 9.0 / 16.0, in: geometry.size)
+            let full = fittedRect(aspect: 9.0 / 16.0, in: geometry.size)
+            // The picture is shown smaller, leaving room for corners that are out of frame.
+            let rect = full.insetBy(dx: full.width * 0.15, dy: full.height * 0.15)
             ZStack {
                 Color.black
-                CameraPreview(session: state.camera.session)
-                SkeletonOverlay(skeleton: state.skeleton)
+                Group {
+                    CameraPreview(session: state.camera.session)
+                    SkeletonOverlay(skeleton: state.skeleton)
+                }
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
                 Path { p in
                     let points = state.config.calibration.corners.map { screenPoint($0, in: rect) }
                     p.addLines(points)
@@ -114,7 +120,7 @@ struct CalibrationView: View {
                         .gesture(DragGesture(coordinateSpace: .named("corners")).onChanged { value in
                             let x = (value.location.x - rect.minX) / rect.width
                             let y = (value.location.y - rect.minY) / rect.height
-                            state.config.calibration.corners[i] = [Float(min(max(x, 0), 1)), Float(min(max(y, 0), 1))]
+                            state.config.calibration.corners[i] = [Float(min(max(x, -0.2), 1.2)), Float(min(max(y, -0.2), 1.2))]
                         })
                 }
             }

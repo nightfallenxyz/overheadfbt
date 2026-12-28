@@ -20,6 +20,8 @@ struct AppConfiguration: Codable, Equatable {
     var mode: OutputMode = .standalone
     var lens: Lens = .ultraWide
     var use3D = true
+    /// Optional so settings saved by earlier builds still load.
+    var lowerBodyOnly: Bool?
     var recordVideo = false
     var minCutoff: Float = 1.2
     var beta: Float = 0.8

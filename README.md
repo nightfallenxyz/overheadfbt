@@ -18,7 +18,12 @@ See the VRChat screen in the app. Docs: https://docs.vrchat.com/docs/osc-tracker
 ## SlimeVR
 See [docs/slimevr.md](docs/slimevr.md).
 
+## Lower body from an angle
+Turn on **Settings → Lower body only**. The camera can then view the bed from the side or at a slant.
+Calibrate the four corners after fixing the phone in place, and enter the real bed size.
+
 ## Limits
+* From one angled camera a raised knee can be ambiguous; legs stacked or under blankets may drop out.
 * Height above the mattress is estimated from foreshortening, with Vision 3D as a hint.
 * Vision was trained mostly on upright people. Prone and side lying, and blankets, will be weaker.
 * No twist (wrist or ankle rotation) can be measured; limb rotations are derived from bone directions.

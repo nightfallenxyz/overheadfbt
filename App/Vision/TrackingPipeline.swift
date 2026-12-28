@@ -1,5 +1,6 @@
 import CoreMedia
 import Foundation
+import ImageIO
 import QuartzCore
 import OverheadCore
 
@@ -17,6 +18,9 @@ final class TrackingPipeline: @unchecked Sendable {
     private let estimator = PoseEstimator()
     private var engine = TrackingEngine()
     private var use3D = true
+    private var fieldOfView: Float?
+    private var turn = 0
+    private var misses = 0
     private var writer: SessionWriter?
     private var frame = 0
     private var cameraCount = 0
@@ -30,10 +34,18 @@ final class TrackingPipeline: @unchecked Sendable {
     func apply(_ config: AppConfiguration) {
         lock.lock(); defer { lock.unlock() }
         engine.calibration = config.calibration
+        engine.calibration.fieldOfView = fieldOfView
+        engine.lowerBodyOnly = config.lowerBodyOnly == true
         if engine.filter.minCutoff != config.minCutoff { engine.filter.minCutoff = config.minCutoff }
         if engine.filter.beta != config.beta { engine.filter.beta = config.beta }
         engine.filter.minimumConfidence = config.minimumConfidence
         use3D = config.use3D
+    }
+
+    func setFieldOfView(_ degrees: Float) {
+        lock.lock(); defer { lock.unlock() }
+        fieldOfView = degrees
+        engine.calibration.fieldOfView = degrees
     }
 
     func setOrientationOverride(_ value: BodyOrientation?) {
@@ -79,11 +91,22 @@ final class TrackingPipeline: @unchecked Sendable {
 
         lock.lock()
         var calibration = engine.calibration
-        let wants3D = use3D && thermal != .serious && thermal != .critical
+        let lowerBody = engine.lowerBodyOnly
+        let wants3D = !lowerBody && use3D && thermal != .serious && thermal != .critical
         lock.unlock()
         calibration.imageAspect = Float(CVPixelBufferGetWidth(buffer)) / Float(CVPixelBufferGetHeight(buffer))
-        let orientation = PoseEstimator.orientation(headDirection: calibration.headDirection)
-        let observations = estimator.detect2D(buffer, orientation: orientation)
+        var orientation = PoseEstimator.orientation(headDirection: calibration.headDirection)
+        if lowerBody {
+            // At an angle the calibrated rotation may not be the one Vision reads best.
+            let all: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
+            orientation = all[((all.firstIndex(of: orientation) ?? 0) + turn) % all.count]
+        }
+        let observations = estimator.detect2D(buffer, orientation: orientation, lowerBody: lowerBody)
+        if lowerBody {
+            let legs = TrackingEngine.lowerBodyJoints.filter { (observations[$0]?.confidence ?? 0) > 0.2 }.count
+            misses = legs >= 4 ? 0 : misses + 1
+            if misses >= 8 { turn = (turn + 1) % 4; misses = 0 }
+        }
         if wants3D && frame % 6 == 0 && !observations.isEmpty {
             hint = estimator.detectHeights(buffer, orientation: orientation)
             hintTime = now

@@ -9,6 +9,9 @@ final class CameraManager: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     var onFrame: ((CMSampleBuffer) -> Void)?
     private var writer: AVAssetWriter?
     private var writerInput: AVAssetWriterInput?
+    private var device: AVCaptureDevice?
+    /// Degrees along the long side of the frame, for the active format.
+    var fieldOfView: Float? { device?.activeFormat.videoFieldOfView }
 
     static func requestAccess() async -> Bool {
         if AVCaptureDevice.authorizationStatus(for: .video) == .authorized { return true }
@@ -31,6 +34,7 @@ final class CameraManager: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
         guard let device else { throw CameraError.unavailable }
         let input = try AVCaptureDeviceInput(device: device)
+        self.device = device
 
         session.beginConfiguration()
         defer {

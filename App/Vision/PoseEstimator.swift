@@ -26,10 +26,12 @@ final class PoseEstimator {
         }
     }
 
-    func detect2D(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> [JointName: Observation2D] {
+    func detect2D(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation,
+                  lowerBody: Bool = false) -> [JointName: Observation2D] {
         let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: orientation)
         guard (try? handler.perform([request2D])) != nil,
-              let body = request2D.results?.max(by: { $0.confidence < $1.confidence }),
+              // With several people in view, lower-body mode picks the one whose legs are clearest.
+              let body = request2D.results?.max(by: { Self.score($0, lowerBody) < Self.score($1, lowerBody) }),
               let points = try? body.recognizedPoints(.all) else { return [:] }
 
         func observation(_ name: VNHumanBodyPoseObservation.JointName) -> Observation2D? {
@@ -54,6 +56,12 @@ final class PoseEstimator {
             result[.head] = Observation2D(sum / Float(face.count), face.map(\.confidence).max() ?? 0)
         }
         return result
+    }
+
+    private static func score(_ body: VNHumanBodyPoseObservation, _ lowerBody: Bool) -> Float {
+        guard lowerBody else { return body.confidence }
+        let names: [VNHumanBodyPoseObservation.JointName] = [.leftHip, .rightHip, .leftKnee, .rightKnee, .leftAnkle, .rightAnkle]
+        return names.reduce(0) { $0 + ((try? body.recognizedPoint($1))?.confidence ?? 0) }
     }
 
     /// Height of joints above the pelvis, judged by how much closer to the overhead camera they are.

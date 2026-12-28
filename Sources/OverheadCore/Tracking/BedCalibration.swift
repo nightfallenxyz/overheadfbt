@@ -19,6 +19,8 @@ public struct BedCalibration: Codable, Equatable, Sendable {
     public var userHeight: Float = 1.7
     public var proportions: BodyProportions?
     public var imageAspect: Float = 9.0 / 16.0
+    /// Camera field of view along the long side of the image, degrees. Optional so saved settings still load.
+    public var fieldOfView: Float?
 
     public init(corners: [SIMD2<Float>] = BedCalibration.defaultCorners) { self.corners = corners }
 
@@ -36,6 +38,29 @@ public struct BedCalibration: Codable, Equatable, Sendable {
 
     /// Point on the mattress (x, z) below the lens, assuming the camera looks roughly straight down.
     public var nadir: SIMD2<Float> { imageToBed?.apply([0.5, 0.5]) ?? .zero }
+
+    /// Lens position in bed space, recovered from the four corners, so the camera can be at any angle.
+    /// Falls back to "straight above the image centre" if the corners give no usable answer.
+    public var cameraPosition: SIMD3<Float> {
+        let fallback = SIMD3<Float>(nadir.x, cameraHeight, nadir.y)
+        let focal = 0.5 / tan((fieldOfView ?? 75) * .pi / 360)
+        // Image points in focal-length units, centred on the optical axis.
+        let rays = corners.map { SIMD2<Float>(($0.x - 0.5) * imageAspect, $0.y - 0.5) / focal }
+        guard let h = Homography(from: planeCorners, to: rays) else { return fallback }
+        let m = h.m.map { Float($0) }
+        var rx = SIMD3<Float>(m[0], m[3], m[6])
+        var rz = SIMD3<Float>(m[1], m[4], m[7])
+        var t = SIMD3<Float>(m[2], m[5], m[8])
+        let scale = (simd_length(rx) + simd_length(rz)) / 2
+        guard scale > 1e-6 else { return fallback }
+        rx /= scale; rz /= scale; t /= scale
+        if t.z < 0 { rx = -rx; rz = -rz; t = -t }
+        rx = simd_normalize(rx)
+        rz = simd_normalize(rz - rx * simd_dot(rx, rz))
+        let ry = simd_cross(rz, rx)
+        let c = SIMD3<Float>(-simd_dot(rx, t), -simd_dot(ry, t), -simd_dot(rz, t))
+        return c.y > 0.3 ? c : fallback
+    }
 
     /// Corrects the parallax of a point that is `height` metres above the mattress.
     public func unproject(_ image: SIMD2<Float>, height: Float) -> SIMD3<Float>? {

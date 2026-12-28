@@ -12,6 +12,13 @@ struct SettingsView: View {
                 Text("Recalibrate the bed corners after changing the lens.").font(.footnote)
                 Toggle("Use Vision 3D as a height hint", isOn: $state.config.use3D)
             }
+            Section("Tracking") {
+                Toggle("Lower body only (angled camera)", isOn: Binding(
+                    get: { state.config.lowerBodyOnly == true },
+                    set: { state.config.lowerBodyOnly = $0 }))
+                Text("Tracks hips, knees and feet. The phone can view the bed from the side or at a slant. Place the four bed corners accurately and enter the real bed size, because the camera position is worked out from them.")
+                    .font(.footnote)
+            }
             Section("Smoothing") {
                 slider("Steadiness (lower = smoother)", $state.config.minCutoff, 0.3...4)
                 slider("Responsiveness", $state.config.beta, 0...3)
