@@ -20,7 +20,7 @@ struct LiveTrackingView: View {
                                                    height: CGFloat(state.config.calibration.bedLength)))
                 } else {
                     Color.black
-                    CameraPreview(session: state.camera.session)
+                    CameraFeed()
                     SkeletonOverlay(skeleton: state.skeleton)
                 }
             }
@@ -34,6 +34,10 @@ struct LiveTrackingView: View {
                 Text(String(format: "%.0f fps · %.0f ms", state.stats.inferenceFPS, state.stats.latencyMS))
             }
             .font(.footnote.monospacedDigit())
+
+            if state.config.remoteCamera == true && state.tracking {
+                Text(state.remoteStatus).font(.footnote).foregroundStyle(.secondary)
+            }
 
             if state.config.mode != .standalone {
                 Text(outputSummary).font(.footnote).foregroundStyle(.secondary)
@@ -70,6 +74,22 @@ struct LiveTrackingView: View {
             return state.vrchat.running ? "VRChat: sending \(state.vrchat.activeTrackers) trackers (unconfirmed)" : "VRChat: set the headset IP"
         case .slimevr:
             return "SlimeVR: \(state.slime.state.rawValue) · \(state.slime.receivingCount) trackers"
+        }
+    }
+}
+
+/// The local camera preview, or the newest frame from the camera phone.
+struct CameraFeed: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        if state.config.remoteCamera == true {
+            ZStack {
+                Color.black
+                if let image = state.remoteFrame { Image(uiImage: image).resizable().scaledToFit() }
+            }
+        } else {
+            CameraPreview(session: state.camera.session)
         }
     }
 }

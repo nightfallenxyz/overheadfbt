@@ -22,6 +22,11 @@ See [docs/slimevr.md](docs/slimevr.md).
 Turn on **Settings → Lower body only**. The camera can then view the bed from the side or at a slant.
 Calibrate the four corners after fixing the phone in place, and enter the real bed size.
 
+## Two phones
+Install the same IPA on both. On the camera phone open **Use this phone as the camera**. On the other,
+turn on **Settings → Use another phone as the camera** and type the pairing code. Video goes directly
+between the phones over your Wi-Fi, encrypted.
+
 ## Limits
 * From one angled camera a raised knee can be ambiguous; legs stacked or under blankets may drop out.
 * Height above the mattress is estimated from foreshortening, with Vision 3D as a hint.

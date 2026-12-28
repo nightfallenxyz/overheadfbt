@@ -34,8 +34,10 @@ jobs:
         run: grep -v PortUnreachable /tmp/slime/server.log | tail -60 || true
       - name: Build app
         run: |
-          brew install xcodegen
-          xcodegen generate
+          # Prebuilt release: Homebrew has no Intel bottle and compiling it is slow and flaky.
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp
+          /tmp/xcodegen/bin/xcodegen generate
           xcodebuild -project OverheadFBT.xcodeproj -scheme OverheadFBT -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee xcodebuild.log | grep -E "error:|warning: unre|BUILD" || true

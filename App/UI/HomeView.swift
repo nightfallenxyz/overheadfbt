@@ -17,6 +17,9 @@ struct HomeView: View {
                     }
                 }
                 Section {
+                    NavigationLink { CameraSenderView() } label: { Label("Use this phone as the camera", systemImage: "video") }
+                }
+                Section {
                     NavigationLink { CalibrationView() } label: { Label("Calibration", systemImage: "bed.double") }
                     NavigationLink { VRChatView() } label: { Label("VRChat connection", systemImage: "network") }
                     NavigationLink { SlimeVRView() } label: { Label("SlimeVR connection", systemImage: "dot.radiowaves.left.and.right") }

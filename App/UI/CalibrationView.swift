@@ -100,7 +100,7 @@ struct CalibrationView: View {
             ZStack {
                 Color.black
                 Group {
-                    CameraPreview(session: state.camera.session)
+                    CameraFeed()
                     SkeletonOverlay(skeleton: state.skeleton)
                 }
                 .frame(width: rect.width, height: rect.height)

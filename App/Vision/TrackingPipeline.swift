@@ -72,6 +72,12 @@ final class TrackingPipeline: @unchecked Sendable {
 
     func process(_ sample: CMSampleBuffer) {
         guard let buffer = CMSampleBufferGetImageBuffer(sample) else { return }
+        process(buffer, captured: CMSampleBufferGetPresentationTimeStamp(sample).seconds)
+    }
+
+    /// - Parameter captured: host-clock capture time. For streamed frames, the time they arrived,
+    ///   because the two phones' clocks are unrelated.
+    func process(_ buffer: CVPixelBuffer, captured: Double) {
         frame += 1
         cameraCount += 1
         let thermal = ProcessInfo.processInfo.thermalState
@@ -117,7 +123,6 @@ final class TrackingPipeline: @unchecked Sendable {
 
         lock.lock()
         let skeleton = engine.update(observations: observations, depthHint: hint, at: now)
-        let captured = CMSampleBufferGetPresentationTimeStamp(sample).seconds
         let age = CMClockGetTime(CMClockGetHostTimeClock()).seconds - captured
         stats.latencyMS = max(0, age * 1000)
         try? writer?.append(RecordedFrame(skeleton: skeleton, cameraFPS: stats.cameraFPS,

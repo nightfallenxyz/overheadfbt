@@ -12,6 +12,20 @@ struct SettingsView: View {
                 Text("Recalibrate the bed corners after changing the lens.").font(.footnote)
                 Toggle("Use Vision 3D as a height hint", isOn: $state.config.use3D)
             }
+            Section("Camera phone") {
+                Toggle("Use another phone as the camera", isOn: Binding(
+                    get: { state.config.remoteCamera == true },
+                    set: { state.config.remoteCamera = $0 }))
+                if state.config.remoteCamera == true {
+                    TextField("Pairing code", text: Binding(
+                        get: { state.config.remoteCode ?? "" },
+                        set: { state.config.remoteCode = $0 }))
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                    Text("On the other phone open “Use this phone as the camera”. Both must be on the same Wi-Fi. Recalibrate the bed corners after moving it.")
+                        .font(.footnote)
+                }
+            }
             Section("Tracking") {
                 Toggle("Lower body only (angled camera)", isOn: Binding(
                     get: { state.config.lowerBodyOnly == true },
@@ -26,7 +40,7 @@ struct SettingsView: View {
             }
             Section("Recording") {
                 Toggle("Also record raw video", isOn: $state.config.recordVideo)
-                Text("Everything stays on this iPhone. Nothing is uploaded.").font(.footnote)
+                Text("Recordings stay on this iPhone. Nothing is uploaded. Raw video is only recorded from this phone's own camera.").font(.footnote)
             }
         }
         .navigationTitle("Settings")

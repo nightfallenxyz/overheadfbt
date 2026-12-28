@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 import OverheadCore
 import SwiftUI
@@ -17,7 +18,11 @@ final class AppState: ObservableObject {
     /// nil = detect automatically.
     @Published var orientationOverride: BodyOrientation? { didSet { pipeline.setOrientationOverride(orientationOverride) } }
 
+    @Published private(set) var remoteFrame: UIImage?
+    @Published private(set) var remoteStatus = ""
+
     let camera = CameraManager()
+    private let remote = RemoteCamera()
     private let pipeline = TrackingPipeline()
     private let vrchatConnection = VRChatConnection()
     private let slimeConnection = SlimeVRConnection()
@@ -37,6 +42,17 @@ final class AppState: ObservableObject {
             }
         }
         camera.onFrame = { [pipeline] buffer in pipeline.process(buffer) }
+        remote.onFrame = { [pipeline] buffer, fov in
+            pipeline.setFieldOfView(fov)
+            pipeline.process(buffer, captured: CMClockGetTime(CMClockGetHostTimeClock()).seconds)
+        }
+        remote.onPreview = { [weak self] image in
+            Task { @MainActor in
+                guard let self, self.tracking else { return }
+                self.remoteFrame = image
+            }
+        }
+        remote.onStatus = { [weak self] text in Task { @MainActor in self?.remoteStatus = text } }
         startOutputs()
         statusTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -52,6 +68,17 @@ final class AppState: ObservableObject {
 
     func startTracking() {
         guard !tracking else { return }
+        if config.remoteCamera == true {
+            guard let code = config.remoteCode, !code.isEmpty else {
+                message = "Enter the camera phone's pairing code in Settings."
+                return
+            }
+            pipeline.reset()
+            remote.start(code: code)
+            tracking = true
+            UIApplication.shared.isIdleTimerDisabled = true
+            return
+        }
         Task {
             guard await CameraManager.requestAccess() else {
                 message = "Camera access is off. Allow it in iOS Settings."
@@ -73,6 +100,9 @@ final class AppState: ObservableObject {
         guard tracking else { return }
         stopRecording()
         camera.stop()
+        remote.stop()
+        remoteFrame = nil
+        remoteStatus = ""
         tracking = false
         skeleton = Skeleton()
         stats = PipelineStats()
@@ -84,6 +114,9 @@ final class AppState: ObservableObject {
     private func configChanged(_ old: AppConfiguration) {
         config.save()
         pipeline.apply(config)
+        if (config.remoteCamera != old.remoteCamera || config.remoteCode != old.remoteCode) && tracking {
+            stopTracking()
+        }
         if config.lens != old.lens && tracking { stopTracking(); startTracking() }
         if config.mode != old.mode || (config.mode == .vrchat && config.vrchat != old.vrchat) {
             startOutputs()
@@ -175,7 +208,7 @@ final class AppState: ObservableObject {
         let base = Self.sessionsDirectory
         do {
             try pipeline.startRecording(url: base.appendingPathComponent("\(name).jsonl"), calibration: config.calibration)
-            if config.recordVideo { camera.startVideo(url: base.appendingPathComponent("\(name).mov")) }
+            if config.recordVideo && config.remoteCamera != true { camera.startVideo(url: base.appendingPathComponent("\(name).mov")) }
             recording = true
         } catch {
             message = error.localizedDescription

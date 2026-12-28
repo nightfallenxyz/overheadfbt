@@ -22,6 +22,8 @@ struct AppConfiguration: Codable, Equatable {
     var use3D = true
     /// Optional so settings saved by earlier builds still load.
     var lowerBodyOnly: Bool?
+    var remoteCamera: Bool?
+    var remoteCode: String?
     var recordVideo = false
     var minCutoff: Float = 1.2
     var beta: Float = 0.8
