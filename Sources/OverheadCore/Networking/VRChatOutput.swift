@@ -29,17 +29,40 @@ public enum VRChatOSC {
     private static func floats(_ v: SIMD3<Float>) -> [OSCArgument] { [.float(v.x), .float(v.y), .float(v.z)] }
 
     /// - Parameter assignment: tracker slot (1...8) to body point.
-    public static func messages(skeleton: Skeleton, assignment: [Int: TrackerPoint], sendHeadReference: Bool) -> [OSCMessage] {
+    public static func messages(skeleton: Skeleton, assignment: [Int: TrackerPoint], sendHeadReference: Bool,
+                                height: Float = 1.7) -> [OSCMessage] {
         var out: [OSCMessage] = []
         for slot in assignment.keys.sorted() where (1...8).contains(slot) {
             guard let point = assignment[slot], let t = skeleton.tracker(point), t.isValid else { continue }
             out.append(OSCMessage("/tracking/trackers/\(slot)/position", floats(unityPosition(t.position))))
             out.append(OSCMessage("/tracking/trackers/\(slot)/rotation", floats(eulerDegrees(unityRotation(t.rotation)))))
         }
-        if sendHeadReference, let head = skeleton.tracker(.head) {
-            out.append(OSCMessage("/tracking/trackers/head/position", floats(unityPosition(head.position))))
+        if sendHeadReference, let head = headPosition(skeleton, height: height) {
+            out.append(OSCMessage("/tracking/trackers/head/position", floats(unityPosition(head))))
         }
         return out
+    }
+
+    /// The tracked head, or in lower-body mode one torso length up the spine from the hips.
+    public static func headPosition(_ skeleton: Skeleton, height: Float) -> SIMD3<Float>? {
+        if let head = skeleton.tracker(.head) { return head.position }
+        guard let waist = skeleton.tracker(.waist) else { return nil }
+        return waist.position + waist.rotation.act([0, 1, 0]) * (0.4 * height)
+    }
+
+    /// Someone standing upright facing forward, feet on the floor.
+    public static func standingPose(height h: Float) -> Skeleton {
+        let upright = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        let hip = 0.53 * h, knee = 0.285 * h, ankle = 0.045 * h, side = 0.055 * h
+        let places: [(TrackerPoint, SIMD3<Float>)] = [
+            (.head, [0, 0.93 * h, 0]), (.chest, [0, 0.72 * h, 0]), (.waist, [0, hip, 0]),
+            (.leftKnee, [-side, knee, 0]), (.rightKnee, [side, knee, 0]),
+            (.leftFoot, [-side, ankle, 0]), (.rightFoot, [side, ankle, 0]),
+            (.leftElbow, [-0.11 * h, 0.63 * h, 0]), (.rightElbow, [0.11 * h, 0.63 * h, 0])
+        ]
+        return Skeleton(trackers: places.map {
+            TrackerPose(point: $0.0, position: $0.1, rotation: upright, confidence: 1, timestamp: 0)
+        })
     }
 
     public static let defaultAssignment: [Int: TrackerPoint] = [

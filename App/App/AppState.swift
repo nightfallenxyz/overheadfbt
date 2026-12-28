@@ -136,7 +136,9 @@ final class AppState: ObservableObject {
     /// Only one network output runs at a time, so SlimeVR mode never also sends VRChat OSC.
     private func startOutputs() {
         vrchatConnection.stop()
-        let mode = config.mode, vr = config.vrchat, slime = config.slimevr
+        let mode = config.mode, slime = config.slimevr
+        var vr = config.vrchat
+        vr.height = config.calibration.userHeight
         if mode == .vrchat && !vr.host.isEmpty { vrchatConnection.start(vr) }
         Task {
             if mode == .slimevr && !slime.host.isEmpty { await slimeConnection.start(slime) }
@@ -145,6 +147,8 @@ final class AppState: ObservableObject {
     }
 
     func reconnect() { startOutputs() }
+
+    func sendStandingPose() { vrchatConnection.sendStandingPose(seconds: 30) }
 
     func applySlimeAssignments() {
         let settings = config.slimevr

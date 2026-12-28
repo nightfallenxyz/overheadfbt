@@ -5,7 +5,11 @@ public struct VRChatSettings: Codable, Equatable, Sendable {
     public var port: UInt16 = 9000
     public var rate: Double = 30
     public var assignment: [Int: TrackerPoint] = VRChatOSC.defaultAssignment
-    public var sendHeadReference = false
+    /// Send where the head is, so VRChat moves the trackers onto the avatar.
+    /// Optional so settings saved by earlier builds still load; nil means on.
+    public var alignToHead: Bool?
+    /// The person's height, used for the head estimate and the standing calibration pose.
+    public var height: Float?
     public init() {}
 }
 
@@ -26,6 +30,8 @@ public final class VRChatConnection: @unchecked Sendable {
     private var skeleton = Skeleton()
     private var received = Date.distantPast
     private var active = 0
+    private var standingUntil = Date.distantPast
+    private var faceForward = false
 
     public init() {}
 
@@ -50,14 +56,27 @@ public final class VRChatConnection: @unchecked Sendable {
 
     public func stop() { queue.sync { stopLocked() } }
 
+    /// Sends an upright pose for a while, so VRChat's "Calibrate FBT" can be done standing.
+    public func sendStandingPose(seconds: Double) {
+        queue.async { [self] in standingUntil = Date().addingTimeInterval(seconds); faceForward = true }
+    }
+
     public func update(_ skeleton: Skeleton) {
         queue.async { [self] in self.skeleton = skeleton; received = Date() }
     }
 
     private func tick() {
-        guard Date().timeIntervalSince(received) < 0.3 else { active = 0; return }
-        let messages = VRChatOSC.messages(skeleton: skeleton, assignment: settings.assignment,
-                                          sendHeadReference: settings.sendHeadReference)
+        let height = settings.height ?? 1.7
+        let standing = Date() < standingUntil
+        guard standing || Date().timeIntervalSince(received) < 0.3 else { active = 0; return }
+        var messages = VRChatOSC.messages(skeleton: standing ? VRChatOSC.standingPose(height: height) : skeleton,
+                                          assignment: settings.assignment,
+                                          sendHeadReference: standing || settings.alignToHead != false, height: height)
+        if standing && faceForward {
+            // A single rotation message turns the tracker space to where the headset faces.
+            messages.append(OSCMessage("/tracking/trackers/head/rotation", [.float(0), .float(0), .float(0)]))
+            faceForward = false
+        }
         active = messages.filter { $0.address.hasSuffix("/rotation") }.count
         for m in messages { sender?.send(m.data) }
     }

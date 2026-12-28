@@ -39,9 +39,8 @@ struct LiveTrackingView: View {
                 Text(state.remoteStatus).font(.footnote).foregroundStyle(.secondary)
             }
 
-            if state.config.mode != .standalone {
-                Text(outputSummary).font(.footnote).foregroundStyle(.secondary)
-            }
+            Text(outputSummary).font(.footnote)
+                .foregroundStyle(state.config.mode == .standalone ? Color.orange : Color.secondary)
 
             HStack {
                 Button(state.tracking ? "Stop" : "Start") {
@@ -69,7 +68,7 @@ struct LiveTrackingView: View {
 
     private var outputSummary: String {
         switch state.config.mode {
-        case .standalone: return ""
+        case .standalone: return "Not sending anywhere. Choose VRChat OSC or SlimeVR on the home screen."
         case .vrchat:
             return state.vrchat.running ? "VRChat: sending \(state.vrchat.activeTrackers) trackers (unconfirmed)" : "VRChat: set the headset IP"
         case .slimevr:

@@ -13,7 +13,15 @@ struct VRChatView: View {
                 HostField(title: "Headset or PC IP", text: $state.config.vrchat.host)
                 PortField(title: "Port", value: $state.config.vrchat.port)
                 Stepper("Rate: \(Int(state.config.vrchat.rate)) Hz", value: $state.config.vrchat.rate, in: 10...60, step: 5)
-                Toggle("Send head position for alignment", isOn: $state.config.vrchat.sendHeadReference)
+                Toggle("Align trackers to my head", isOn: Binding(
+                    get: { state.config.vrchat.alignToHead != false },
+                    set: { state.config.vrchat.alignToHead = $0 }))
+            }
+            Section("Calibrate in VRChat") {
+                Button("Send standing pose for 30 s") { state.sendStandingPose() }
+                    .disabled(state.config.mode != .vrchat || state.config.vrchat.host.isEmpty)
+                Text("Stand or sit upright looking straight ahead, press this, then press Calibrate FBT in VRChat while the pose is being sent. Afterwards lie down with tracking running.")
+                    .font(.footnote)
             }
             Section("Status") {
                 LabeledContent("Sender", value: state.vrchat.running ? "Running" : "Off")

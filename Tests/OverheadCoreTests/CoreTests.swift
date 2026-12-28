@@ -133,6 +133,13 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(messages.first?.address, "/tracking/trackers/1/position")
     }
 
+    func testHeadReferenceWithoutAHeadAndStandingPose() {
+        var pose = VRChatOSC.standingPose(height: 1.7)
+        XCTAssertGreaterThan(pose.tracker(.head)!.position.y, pose.tracker(.waist)!.position.y)
+        pose.trackers.removeAll { $0.point == .head }
+        XCTAssertEqual(VRChatOSC.headPosition(pose, height: 1.7)!.y, 0.93 * 1.7, accuracy: 0.05)
+    }
+
     func testRecordingRoundTrip() throws {
         var engine = TrackingEngine()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("t.jsonl")
