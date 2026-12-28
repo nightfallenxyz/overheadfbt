@@ -12,6 +12,7 @@ final class RemoteCamera: @unchecked Sendable {
     private var latest: (Data, Float)?
     private var count = 0
     var onFrame: ((CVPixelBuffer, Float) -> Void)?
+    var onPose: ((PoseFrame, Float) -> Void)?
     var onPreview: ((UIImage) -> Void)?
     var onStatus: (@Sendable (String) -> Void)? {
         get { client.onStatus }
@@ -19,10 +20,21 @@ final class RemoteCamera: @unchecked Sendable {
     }
 
     init() {
-        client.onFrame = { [weak self] data, fov in self?.receive(data, fov) }
+        client.onFrame = { [weak self] data, fov, pose in
+            guard let self else { return }
+            if let pose {
+                // Already detected: only the occasional preview picture needs decoding.
+                self.onPose?(pose, fov)
+                if !data.isEmpty, let preview = UIImage(data: data) { self.onPreview?(preview) }
+            } else {
+                self.receive(data, fov)
+            }
+        }
     }
 
     func start(code: String) { client.start(code: code) }
+
+    func update(_ settings: DetectionSettings) { client.update(settings) }
 
     func stop() {
         client.stop()

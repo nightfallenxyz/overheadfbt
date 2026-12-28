@@ -60,7 +60,9 @@ final class CameraManager: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
         if (try? device.lockForConfiguration()) != nil {
             device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
-            device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
+            // Dim rooms may drop to 20 fps for a brighter, less noisy picture.
+            device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 20)
+            if device.isLowLightBoostSupported { device.automaticallyEnablesLowLightBoostWhenAvailable = true }
             device.unlockForConfiguration()
         }
     }

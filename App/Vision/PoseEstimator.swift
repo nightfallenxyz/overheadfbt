@@ -1,3 +1,4 @@
+import CoreImage
 import CoreMedia
 import Foundation
 import ImageIO
@@ -26,17 +27,43 @@ final class PoseEstimator {
         }
     }
 
-    func detect2D(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation,
-                  lowerBody: Bool = false) -> [JointName: Observation2D] {
-        let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: orientation)
+    /// - Parameters:
+    ///   - crop: only this part of the frame is analysed, so the person is larger to the model.
+    ///   - enhance: brighten and remove colour first, for dim or strongly tinted light.
+    ///   - previous: where the hips were, so the same person is followed.
+    func detect2D(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, lowerBody: Bool = false,
+                  crop: CropRegion = .full, enhance: Bool = false, previous: SIMD2<Float>? = nil) -> [JointName: Observation2D] {
+        var image = CIImage(cvPixelBuffer: buffer)
+        let width = image.extent.width, height = image.extent.height
+        if crop != .full {
+            let rect = CGRect(x: CGFloat(crop.origin.x) * width, y: CGFloat(1 - crop.origin.y - crop.size.y) * height,
+                              width: CGFloat(crop.size.x) * width, height: CGFloat(crop.size.y) * height)
+            image = image.cropped(to: rect).transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+        }
+        if enhance {
+            // Brightest channel as grey, so a red-lit room keeps its detail, then lift the shadows.
+            image = image.applyingFilter("CIMaximumComponent")
+                .applyingFilter("CIGammaAdjust", parameters: ["inputPower": 0.55])
+        }
+        func inFrame(_ p: CGPoint) -> SIMD2<Float> {
+            crop.toFrame(Self.toBuffer([Float(p.x), Float(1 - p.y)], orientation))
+        }
+        func rank(_ body: VNHumanBodyPoseObservation) -> Float {
+            var value = Self.score(body, lowerBody)
+            if let previous, let root = try? body.recognizedPoint(.root), root.confidence > 0.1 {
+                value -= 4 * simd_distance(inFrame(root.location), previous)
+            }
+            return value
+        }
+        let handler = VNImageRequestHandler(ciImage: image, orientation: orientation)
         guard (try? handler.perform([request2D])) != nil,
               // With several people in view, lower-body mode picks the one whose legs are clearest.
-              let body = request2D.results?.max(by: { Self.score($0, lowerBody) < Self.score($1, lowerBody) }),
+              let body = request2D.results?.max(by: { rank($0) < rank($1) }),
               let points = try? body.recognizedPoints(.all) else { return [:] }
 
         func observation(_ name: VNHumanBodyPoseObservation.JointName) -> Observation2D? {
             guard let p = points[name], p.confidence > 0.1 else { return nil }
-            return Observation2D(Self.toBuffer([Float(p.location.x), Float(1 - p.location.y)], orientation), p.confidence)
+            return Observation2D(inFrame(p.location), p.confidence)
         }
         let map: [JointName: VNHumanBodyPoseObservation.JointName] = [
             .neck: .neck, .pelvis: .root,

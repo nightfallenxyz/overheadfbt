@@ -25,7 +25,8 @@ Calibrate the four corners after fixing the phone in place, and enter the real b
 ## Two phones
 Install the same IPA on both. On the camera phone open **Use this phone as the camera**. On the other,
 turn on **Settings → Use another phone as the camera** and type the pairing code. Video goes directly
-between the phones over your Wi-Fi, encrypted.
+between the phones over your Wi-Fi, encrypted. If the camera phone is the faster one, turn on
+**Run tracking on this phone** there; settings and outputs stay on the other phone.
 
 ## Limits
 * From one angled camera a raised knee can be ambiguous; legs stacked or under blankets may drop out.

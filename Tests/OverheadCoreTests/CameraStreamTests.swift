@@ -16,8 +16,15 @@ final class CameraStreamTests: XCTestCase {
         let got = expectation(description: "frame")
         got.isInverted = !expectFrame
         got.assertForOverFulfill = false
+        let asked = expectation(description: "settings")
+        asked.isInverted = !expectFrame
+        asked.assertForOverFulfill = false
+        server.onSettings = { if $0 == DetectionSettings(lowerBody: true, orientation: 6) { asked.fulfill() } }
         let client = CameraStreamClient()
-        client.onFrame = { data, fov in
+        client.update(DetectionSettings(lowerBody: true, orientation: 6))
+        let pose = PoseFrame(observations: [.leftKnee: Observation2D([0.25, 0.5], 0.75)])
+        client.onFrame = { data, fov, pose in
+            XCTAssertEqual(pose?.observations[.leftKnee]?.confidence, 0.75)
             XCTAssertEqual(data, payload)
             XCTAssertEqual(fov, 106)
             got.fulfill()
@@ -25,9 +32,9 @@ final class CameraStreamTests: XCTestCase {
         client.start(code: clientCode, endpoint: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port.value)!))
         let timer = DispatchSource.makeTimerSource()
         timer.schedule(deadline: .now(), repeating: 0.1)
-        timer.setEventHandler { server.send(payload, fieldOfView: 106) }
+        timer.setEventHandler { server.send(payload, fieldOfView: 106, detection: pose) }
         timer.resume()
-        wait(for: [got], timeout: expectFrame ? 8 : 3)
+        wait(for: [got, asked], timeout: expectFrame ? 8 : 3)
         timer.cancel()
         client.stop()
         server.stop()

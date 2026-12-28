@@ -2,6 +2,7 @@ import CoreImage
 import CoreMedia
 import ImageIO
 import OverheadCore
+import QuartzCore
 import SwiftUI
 import UIKit
 
@@ -12,10 +13,21 @@ final class CameraSender: ObservableObject, @unchecked Sendable {
     private let server = CameraStreamServer()
     private let context = CIContext()
     private var fieldOfView: Float = 75
+    private let runner = PoseRunner()
+    private let lock = NSLock()
+    private var settings = DetectionSettings()
+    private var detects = false
+    private var sent = 0
+
+    func setDetects(_ value: Bool) { lock.lock(); detects = value; lock.unlock() }
 
     init() {
         server.onStatus = { [weak self] text in DispatchQueue.main.async { self?.status = text } }
         camera.onFrame = { [weak self] sample in self?.send(sample) }
+        server.onSettings = { [weak self] new in
+            guard let self else { return }
+            self.lock.lock(); self.settings = new; self.lock.unlock()
+        }
     }
 
     func start(code: String, lens: Lens) {
@@ -40,13 +52,26 @@ final class CameraSender: ObservableObject, @unchecked Sendable {
     }
 
     private func send(_ sample: CMSampleBuffer) {
-        guard server.canSend, let buffer = CMSampleBufferGetImageBuffer(sample),
-              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return }
-        let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
-        if let jpeg = context.jpegRepresentation(of: CIImage(cvPixelBuffer: buffer), colorSpace: space,
-                                                 options: [quality: 0.6]) {
-            server.send(jpeg, fieldOfView: fieldOfView)
+        guard server.canSend, let buffer = CMSampleBufferGetImageBuffer(sample) else { return }
+        lock.lock()
+        let detect = detects, wanted = settings
+        lock.unlock()
+        var pose: PoseFrame?
+        if detect {
+            let preferred = CGImagePropertyOrientation(rawValue: UInt32(wanted.orientation)) ?? .up
+            let result = runner.run(buffer, preferred: preferred, lowerBody: wanted.lowerBody, use3D: true,
+                                    now: CACurrentMediaTime())
+            pose = PoseFrame(observations: result.observations, hints: result.hints)
         }
+        sent += 1
+        // With detection done here, a few preview pictures a second are enough.
+        var jpeg = Data()
+        if !detect || sent % 6 == 0, let space = CGColorSpace(name: CGColorSpace.sRGB) {
+            let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
+            jpeg = context.jpegRepresentation(of: CIImage(cvPixelBuffer: buffer), colorSpace: space,
+                                              options: [quality: detect ? 0.4 : 0.6]) ?? Data()
+        }
+        if pose != nil || !jpeg.isEmpty { server.send(jpeg, fieldOfView: fieldOfView, detection: pose) }
     }
 }
 
@@ -55,6 +80,7 @@ struct CameraSenderView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var sender = CameraSender()
     @AppStorage("cameraCode") private var code = ""
+    @AppStorage("cameraDetects") private var detects = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -62,6 +88,8 @@ struct CameraSenderView: View {
             Text(code).font(.title.monospaced().bold()).textSelection(.enabled)
             Text(sender.status)
             CameraPreview(session: sender.camera.session)
+            Toggle("Run tracking on this phone", isOn: $detects)
+            Text("Turn on if this is the more powerful of the two phones.").font(.footnote)
             Picker("Lens", selection: $state.config.lens) {
                 ForEach(Lens.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -74,8 +102,10 @@ struct CameraSenderView: View {
         .onAppear {
             state.stopTracking()
             if code.isEmpty { code = CameraStream.makeCode() }
+            sender.setDetects(detects)
             sender.start(code: code, lens: state.config.lens)
         }
+        .onChange(of: detects) { _, value in sender.setDetects(value) }
         .onDisappear { sender.stop() }
         .onChange(of: state.config.lens) { _, lens in sender.stop(); sender.start(code: code, lens: lens) }
         .onChange(of: scenePhase) { _, phase in

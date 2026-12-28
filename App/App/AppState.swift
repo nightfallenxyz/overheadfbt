@@ -46,6 +46,10 @@ final class AppState: ObservableObject {
             pipeline.setFieldOfView(fov)
             pipeline.process(buffer, captured: CMClockGetTime(CMClockGetHostTimeClock()).seconds)
         }
+        remote.onPose = { [pipeline] pose, fov in
+            pipeline.setFieldOfView(fov)
+            pipeline.process(pose)
+        }
         remote.onPreview = { [weak self] image in
             Task { @MainActor in
                 guard let self, self.tracking else { return }
@@ -74,6 +78,7 @@ final class AppState: ObservableObject {
                 return
             }
             pipeline.reset()
+            remote.update(pipeline.detectionSettings)
             remote.start(code: code)
             tracking = true
             UIApplication.shared.isIdleTimerDisabled = true
@@ -114,6 +119,7 @@ final class AppState: ObservableObject {
     private func configChanged(_ old: AppConfiguration) {
         config.save()
         pipeline.apply(config)
+        remote.update(pipeline.detectionSettings)
         if (config.remoteCamera != old.remoteCamera || config.remoteCode != old.remoteCode) && tracking {
             stopTracking()
         }
