@@ -26,15 +26,30 @@ final class PoseRunner {
         }
         // Look at the whole frame now and then, so the zoom cannot stay on the wrong thing.
         let region = frame % 45 == 0 ? .full : crop
-        let observations = estimator.detect2D(buffer, orientation: orientation, lowerBody: lowerBody, crop: region,
-                                              enhance: misses % 2 == 1, previous: previous)
+        var observations = estimator.detect2D(buffer, orientation: orientation, lowerBody: lowerBody, crop: region,
+                                              enhance: misses >= 5 && misses % 2 == 1, previous: previous)
+        func legCount() -> Int {
+            TrackingEngine.lowerBodyJoints.filter { (observations[$0]?.confidence ?? 0) > 0.2 }.count
+        }
+        if legCount() < 4 {
+            // Legs lost (often bent knees): look again differently and keep the surer leg points.
+            let second = estimator.detect2D(buffer, orientation: orientation, lowerBody: true, crop: .full,
+                                            enhance: region == .full, previous: previous)
+            for n in TrackingEngine.lowerBodyJoints {
+                if let o = second[n], o.confidence > (observations[n]?.confidence ?? 0) { observations[n] = o }
+            }
+        }
         let confident = observations.filter { $0.value.confidence > 0.2 }
-        let good = lowerBody
-            ? TrackingEngine.lowerBodyJoints.filter { confident[$0] != nil }.count >= 4
-            : confident.count >= 8
+        let good = legCount() >= 4
         if good {
             misses = 0
-            crop = .around(confident.values.map(\.point))
+            // Keep the zoom still unless the body nears its edge or has become much smaller.
+            let points = confident.values.map(\.point)
+            let needed = CropRegion.around(points, margin: 0.3, minimum: 0.65)
+            let tight = CropRegion.around(points, margin: 0.08, minimum: 0)
+            let inside = simd_reduce_min(tight.origin - crop.origin) >= 0
+                && simd_reduce_max(tight.origin + tight.size - crop.origin - crop.size) <= 0
+            if !inside || crop.size.x * crop.size.y > needed.size.x * needed.size.y * 1.6 || crop == .full { crop = needed }
             if let l = confident[.leftHip], let r = confident[.rightHip] { previous = (l.point + r.point) / 2 }
         } else {
             misses += 1

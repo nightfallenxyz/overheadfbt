@@ -64,11 +64,13 @@ final class CameraSender: ObservableObject, @unchecked Sendable {
             pose = PoseFrame(observations: result.observations, hints: result.hints)
         }
         sent += 1
-        // With detection done here, a few preview pictures a second are enough.
+        // With detection done here, send smaller, less frequent preview pictures.
         var jpeg = Data()
-        if !detect || sent % 6 == 0, let space = CGColorSpace(name: CGColorSpace.sRGB) {
+        if !detect || sent % 3 == 0, let space = CGColorSpace(name: CGColorSpace.sRGB) {
             let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
-            jpeg = context.jpegRepresentation(of: CIImage(cvPixelBuffer: buffer), colorSpace: space,
+            var picture = CIImage(cvPixelBuffer: buffer)
+            if detect { picture = picture.transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5)) }
+            jpeg = context.jpegRepresentation(of: picture, colorSpace: space,
                                               options: [quality: detect ? 0.4 : 0.6]) ?? Data()
         }
         if pose != nil || !jpeg.isEmpty { server.send(jpeg, fieldOfView: fieldOfView, detection: pose) }

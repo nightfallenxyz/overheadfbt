@@ -25,6 +25,7 @@ public struct TrackingEngine: Sendable {
     var previousHeight: [JointName: Float] = [:]
     var spineDown: SIMD3<Float> = [0, 0, 1]
     private var legSwaps = LegSwapCorrector()
+    private var stabilizer = PoseStabilizer()
     private var sideSign: Float = 1
 
     public init() {}
@@ -33,6 +34,7 @@ public struct TrackingEngine: Sendable {
         filter.reset(); rotations = [:]; roll = 0
         previousHeight = [:]; spineDown = [0, 0, 1]
         legSwaps = LegSwapCorrector()
+        stabilizer = PoseStabilizer()
     }
 
     /// Height of a joint's centre above the mattress when the limb rests on it.
@@ -49,7 +51,8 @@ public struct TrackingEngine: Sendable {
     /// - Parameter depthHint: height of each joint relative to the pelvis from Vision 3D, metres.
     public mutating func update(observations: [JointName: Observation2D], depthHint: [JointName: Float] = [:],
                                 at time: TimeInterval) -> Skeleton {
-        let corrected = legSwaps.correct(observations, at: time)
+        let unswapped = legSwaps.correct(observations, at: time)
+        let corrected = stabilizer.apply(unswapped, aspect: calibration.imageAspect, at: time)
         if lowerBodyOnly { return updateLowerBody(corrected, at: time) }
         var obs = corrected
         func synthesize(_ name: JointName, _ a: JointName, _ b: JointName, _ t: Float) {
