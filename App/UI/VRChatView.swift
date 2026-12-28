@@ -20,7 +20,7 @@ struct VRChatView: View {
             Section("Calibrate in VRChat") {
                 Button("Send standing pose for 30 s") { state.sendStandingPose() }
                     .disabled(state.config.mode != .vrchat || state.config.vrchat.host.isEmpty)
-                Text("Stand or sit upright looking straight ahead, press this, then press Calibrate FBT in VRChat while the pose is being sent. Afterwards lie down with tracking running.")
+                Text("Stand or sit upright facing the way your feet will point when you lie down, press this, then press Calibrate FBT in VRChat while the pose is being sent. Afterwards lie down with tracking running.")
                     .font(.footnote)
             }
             Section("Status") {

@@ -43,16 +43,20 @@ public enum VRChatOSC {
         return out
     }
 
-    /// The tracked head, or in lower-body mode one torso length up the spine from the hips.
+    /// Where the head is, worked out from the hips. The detected head is too unsteady: VRChat
+    /// shifts every tracker by this point, without smoothing.
     public static func headPosition(_ skeleton: Skeleton, height: Float) -> SIMD3<Float>? {
-        if let head = skeleton.tracker(.head) { return head.position }
         guard let waist = skeleton.tracker(.waist) else { return nil }
         return waist.position + waist.rotation.act([0, 1, 0]) * (0.4 * height)
     }
 
-    /// Someone standing upright facing forward, feet on the floor.
-    public static func standingPose(height h: Float) -> Skeleton {
-        let upright = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+    /// Someone standing upright, feet on the floor.
+    ///
+    /// They face the way the feet point when lying down (+z of the bed, turned with the VR space):
+    /// lying back from that stance puts the head at the head of the bed. Facing the other way
+    /// turns the lying body 180 degrees against the headset.
+    public static func standingPose(height h: Float, yawDegrees: Float = 0) -> Skeleton {
+        let facing = standingRotation(yawDegrees: yawDegrees)
         let hip = 0.53 * h, knee = 0.285 * h, ankle = 0.045 * h, side = 0.055 * h
         let places: [(TrackerPoint, SIMD3<Float>)] = [
             (.head, [0, 0.93 * h, 0]), (.chest, [0, 0.72 * h, 0]), (.waist, [0, hip, 0]),
@@ -61,8 +65,12 @@ public enum VRChatOSC {
             (.leftElbow, [-0.11 * h, 0.63 * h, 0]), (.rightElbow, [0.11 * h, 0.63 * h, 0])
         ]
         return Skeleton(trackers: places.map {
-            TrackerPose(point: $0.0, position: $0.1, rotation: upright, confidence: 1, timestamp: 0)
+            TrackerPose(point: $0.0, position: facing.act($0.1), rotation: facing, confidence: 1, timestamp: 0)
         })
+    }
+
+    public static func standingRotation(yawDegrees: Float) -> simd_quatf {
+        simd_quatf(angle: (yawDegrees + 180) * .pi / 180, axis: [0, 1, 0])
     }
 
     public static let defaultAssignment: [Int: TrackerPoint] = [

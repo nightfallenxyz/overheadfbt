@@ -140,6 +140,22 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(VRChatOSC.headPosition(pose, height: 1.7)!.y, 0.93 * 1.7, accuracy: 0.05)
     }
 
+    func testLegsAreTrackedWithoutANeck() {
+        var engine = TrackingEngine()
+        let legsOnly = supinePose.filter { TrackingEngine.lowerBodyJoints.contains($0.key) }
+        let points = Set(track(&engine, legsOnly).trackers.map(\.point))
+        XCTAssertTrue(points.isSuperset(of: [.waist, .leftKnee, .rightKnee, .leftFoot, .rightFoot]))
+        XCTAssertFalse(points.contains(.chest))
+    }
+
+    /// Lying back from the standing calibration pose must not turn the body round.
+    func testStandingPoseFacesTheSameWayAsTheLyingBody() {
+        var engine = TrackingEngine()
+        let lying = track(&engine, supinePose).tracker(.waist)!.rotation
+        let standing = VRChatOSC.standingPose(height: 1.7).tracker(.waist)!.rotation
+        XCTAssertGreaterThan(simd_dot(lying.act([1, 0, 0]), standing.act([1, 0, 0])), 0.95)
+    }
+
     func testRecordingRoundTrip() throws {
         var engine = TrackingEngine()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("t.jsonl")

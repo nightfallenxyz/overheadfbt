@@ -10,6 +10,8 @@ public struct VRChatSettings: Codable, Equatable, Sendable {
     public var alignToHead: Bool?
     /// The person's height, used for the head estimate and the standing calibration pose.
     public var height: Float?
+    /// The calibration's "Rotate VR space", so the standing pose turns with it.
+    public var yawDegrees: Float?
     public init() {}
 }
 
@@ -69,12 +71,14 @@ public final class VRChatConnection: @unchecked Sendable {
         let height = settings.height ?? 1.7
         let standing = Date() < standingUntil
         guard standing || Date().timeIntervalSince(received) < 0.3 else { active = 0; return }
-        var messages = VRChatOSC.messages(skeleton: standing ? VRChatOSC.standingPose(height: height) : skeleton,
+        var messages = VRChatOSC.messages(skeleton: standing ? VRChatOSC.standingPose(height: height, yawDegrees: settings.yawDegrees ?? 0) : skeleton,
                                           assignment: settings.assignment,
                                           sendHeadReference: standing || settings.alignToHead != false, height: height)
         if standing && faceForward {
             // A single rotation message turns the tracker space to where the headset faces.
-            messages.append(OSCMessage("/tracking/trackers/head/rotation", [.float(0), .float(0), .float(0)]))
+            let facing = VRChatOSC.standingRotation(yawDegrees: settings.yawDegrees ?? 0)
+            let e = VRChatOSC.eulerDegrees(VRChatOSC.unityRotation(facing))
+            messages.append(OSCMessage("/tracking/trackers/head/rotation", [.float(e.x), .float(e.y), .float(e.z)]))
             faceForward = false
         }
         active = messages.filter { $0.address.hasSuffix("/rotation") }.count

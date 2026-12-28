@@ -124,7 +124,9 @@ final class AppState: ObservableObject {
             stopTracking()
         }
         if config.lens != old.lens && tracking { stopTracking(); startTracking() }
-        if config.mode != old.mode || (config.mode == .vrchat && config.vrchat != old.vrchat) {
+        if config.mode != old.mode || (config.mode == .vrchat && (config.vrchat != old.vrchat
+            || config.calibration.userHeight != old.calibration.userHeight
+            || config.calibration.yawDegrees != old.calibration.yawDegrees)) {
             startOutputs()
         } else if config.mode == .slimevr && config.slimevr != old.slimevr {
             let a = old.slimevr, b = config.slimevr
@@ -139,6 +141,7 @@ final class AppState: ObservableObject {
         let mode = config.mode, slime = config.slimevr
         var vr = config.vrchat
         vr.height = config.calibration.userHeight
+        vr.yawDegrees = config.calibration.yawDegrees
         if mode == .vrchat && !vr.host.isEmpty { vrchatConnection.start(vr) }
         Task {
             if mode == .slimevr && !slime.host.isEmpty { await slimeConnection.start(slime) }

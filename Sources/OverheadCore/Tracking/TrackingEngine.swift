@@ -155,8 +155,10 @@ public struct TrackingEngine: Sendable {
     }
 
     private mutating func trackers(for s: Skeleton, at time: TimeInterval) -> [TrackerPose] {
-        guard let neck = s.point(.neck), let pelvis = s.point(.pelvis), simd_distance(neck, pelvis) > 0.1 else { return [] }
-        let spineDown = simd_normalize(pelvis - neck)
+        guard let pelvis = s.point(.pelvis) else { return [] }
+        // The neck is often out of view. Legs must not depend on it, so keep the last spine direction.
+        let neck = s.point(.neck).flatMap { simd_distance($0, pelvis) > 0.1 ? $0 : nil }
+        if let neck { spineDown = simd_normalize(pelvis - neck) }
         let chestRoll = roll
         let torso = Self.frame(down: spineDown, roll: chestRoll)
         var result: [TrackerPose] = []
@@ -171,9 +173,9 @@ public struct TrackingEngine: Sendable {
                                       confidence: conf(names), timestamp: time))
         }
 
-        add(.chest, simd_mix(neck, pelvis, SIMD3(repeating: 0.35)), torso, [.neck, .pelvis])
-        add(.waist, pelvis, torso, [.neck, .pelvis])
-        if let head = s.point(.head), simd_distance(head, neck) > 0.02 {
+        if let neck { add(.chest, simd_mix(neck, pelvis, SIMD3(repeating: 0.35)), torso, [.neck, .pelvis]) }
+        add(.waist, pelvis, torso, [.pelvis])
+        if let head = s.point(.head), let neck, simd_distance(head, neck) > 0.02 {
             add(.head, head, Self.swing(torso, to: simd_normalize(neck - head)), [.head, .neck])
         }
         func limb(_ a: JointName, _ b: JointName, parent: simd_quatf, point: TrackerPoint, atEnd: Bool) -> simd_quatf? {

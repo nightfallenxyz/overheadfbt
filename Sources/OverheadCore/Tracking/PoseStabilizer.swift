@@ -26,6 +26,8 @@ public struct PoseStabilizer: Sendable {
     /// Where the neck last was relative to the pelvis, to stand in when the detected one is wrong.
     private var neckOffset: (offset: SIMD2<Float>, time: TimeInterval)?
 
+    private var rejectedSince: TimeInterval?
+
     public init() {}
 
     /// - Parameter aspect: image width / height, so distances mean the same in both directions.
@@ -55,6 +57,11 @@ public struct PoseStabilizer: Sendable {
             if length < torso * 0.5 || length > torso * 1.5 || (!nearShoulders && neckOffset != nil) {
                 result[.neck] = nil
                 neck = nil
+                // Rejecting for this long means the learned torso length is what is wrong.
+                if let since = rejectedSince, time - since > 1 { self.torso = nil; neckOffset = nil; rejectedSince = nil }
+                else if rejectedSince == nil { rejectedSince = time }
+            } else {
+                rejectedSince = nil
             }
         }
         if neck == nil, let pelvis, let last = neckOffset, time - last.time < 1 {
