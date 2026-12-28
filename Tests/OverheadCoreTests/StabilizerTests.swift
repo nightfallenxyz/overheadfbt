@@ -17,6 +17,14 @@ final class StabilizerTests: XCTestCase {
         XCTAssertNil(s.apply(bad, aspect: 9.0 / 16.0, at: 0.03)[.leftAnkle])
     }
 
+    func testPhantomNeckIsReplaced() {
+        var s = PoseStabilizer()
+        _ = s.apply(body, aspect: 9.0 / 16.0, at: 0)
+        var bad = body
+        bad[.neck] = Observation2D([0.05, 0.02], 0.2)
+        XCTAssertEqual(s.apply(bad, aspect: 9.0 / 16.0, at: 0.03)[.neck]!.point.y, 0.2, accuracy: 0.001)
+    }
+
     func testBriefJumpIsHeldButARealMoveIsFollowed() {
         var s = PoseStabilizer()
         _ = s.apply(body, aspect: 9.0 / 16.0, at: 0)

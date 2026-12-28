@@ -6,7 +6,7 @@ import simd
 public struct PoseStabilizer: Sendable {
     /// Parent, child and the longest the pair may look, as a multiple of the torso length.
     private static let limits: [(JointName, JointName, Float)] = [
-        (.neck, .head, 0.9), (.neck, .leftShoulder, 0.9), (.neck, .rightShoulder, 0.9),
+        (.neck, .head, 0.9), (.neck, .leftShoulder, 0.7), (.neck, .rightShoulder, 0.7),
         (.leftShoulder, .leftElbow, 1.2), (.leftElbow, .leftWrist, 1.2),
         (.rightShoulder, .rightElbow, 1.2), (.rightElbow, .rightWrist, 1.2),
         (.pelvis, .leftHip, 0.7), (.pelvis, .rightHip, 0.7),
@@ -23,6 +23,8 @@ public struct PoseStabilizer: Sendable {
     }
     private var tracks: [JointName: Track] = [:]
     private var torso: Float?
+    /// Where the neck last was relative to the pelvis, to stand in when the detected one is wrong.
+    private var neckOffset: (offset: SIMD2<Float>, time: TimeInterval)?
 
     public init() {}
 
@@ -35,8 +37,32 @@ public struct PoseStabilizer: Sendable {
             return (p.point + q.point) / 2
         }
         var result = observations
-        let neck = observations[.neck]?.point ?? middle(.leftShoulder, .rightShoulder)
         let pelvis = observations[.pelvis]?.point ?? middle(.leftHip, .rightHip)
+        // The detector's own neck point is unreliable lying down, so prefer the shoulders' middle.
+        var neck = middle(.leftShoulder, .rightShoulder)
+        if neck != nil, let torso, let l = observations[.leftShoulder], let r = observations[.rightShoulder],
+           distance(l.point, r.point) > torso * 1.1 { neck = nil }
+        if let neck, let l = observations[.leftShoulder], let r = observations[.rightShoulder] {
+            result[.neck] = Observation2D(neck, min(l.confidence, r.confidence))
+        } else {
+            neck = observations[.neck]?.point
+        }
+        if let n = neck, let pelvis, let torso {
+            let length = distance(n, pelvis)
+            let nearShoulders = [JointName.leftShoulder, .rightShoulder].allSatisfy { name in
+                observations[name].map { distance(n, $0.point) < torso * 0.7 } ?? true
+            }
+            if length < torso * 0.5 || length > torso * 1.5 || (!nearShoulders && neckOffset != nil) {
+                result[.neck] = nil
+                neck = nil
+            }
+        }
+        if neck == nil, let pelvis, let last = neckOffset, time - last.time < 1 {
+            neck = pelvis + last.offset
+            result[.neck] = Observation2D(pelvis + last.offset, 0.2)
+        } else if let neck, let pelvis {
+            neckOffset = (neck - pelvis, time)
+        }
         if let neck, let pelvis {
             let length = distance(neck, pelvis)
             // The torso estimate moves slowly, so one bad frame cannot loosen the limits.
