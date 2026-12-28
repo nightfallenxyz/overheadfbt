@@ -1,4 +1,6 @@
 import CoreImage
+import CoreMedia
+import ImageIO
 import OverheadCore
 import SwiftUI
 import UIKit
