@@ -14,7 +14,7 @@ let supinePose: [JointName: SIMD2<Float>] = [
     .leftAnkle: [0.1, 0.8], .rightAnkle: [-0.1, 0.8]
 ]
 
-func observe(_ pose: [JointName: SIMD2<Float>], _ c: BedCalibration) -> [JointName: Observation2D] {
+func observePose(_ pose: [JointName: SIMD2<Float>], _ c: BedCalibration) -> [JointName: Observation2D] {
     let toImage = c.bedToImage!
     return pose.mapValues { p in
         // Apply the same parallax the camera would see for a joint 0.1 m above the mattress.
@@ -26,7 +26,7 @@ func observe(_ pose: [JointName: SIMD2<Float>], _ c: BedCalibration) -> [JointNa
 func track(_ engine: inout TrackingEngine, _ pose: [JointName: SIMD2<Float>], frames: Int = 30, start: Double = 0) -> Skeleton {
     var s = Skeleton()
     for i in 0..<frames {
-        s = engine.update(observations: observe(pose, engine.calibration), at: start + Double(i) / 30)
+        s = engine.update(observations: observePose(pose, engine.calibration), at: start + Double(i) / 30)
     }
     return s
 }
@@ -138,7 +138,7 @@ final class CoreTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("t.jsonl")
         let writer = try SessionWriter(url: url, header: RecordingHeader(calibration: engine.calibration))
         for i in 0..<5 {
-            let s = engine.update(observations: observe(supinePose, engine.calibration), at: Double(i))
+            let s = engine.update(observations: observePose(supinePose, engine.calibration), at: Double(i))
             try writer.append(RecordedFrame(skeleton: s, cameraFPS: 30, inferenceFPS: 30, latencyMS: 10))
         }
         writer.close()
