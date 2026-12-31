@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 public struct VRChatSettings: Codable, Equatable, Sendable {
     public var host = ""
@@ -12,6 +13,8 @@ public struct VRChatSettings: Codable, Equatable, Sendable {
     public var height: Float?
     /// The calibration's "Rotate VR space", so the standing pose turns with it.
     public var yawDegrees: Float?
+    /// Standing mode sends live poses, so no artificial standing pose is needed.
+    public var standing: Bool?
     public init() {}
 }
 
@@ -60,7 +63,10 @@ public final class VRChatConnection: @unchecked Sendable {
 
     /// Sends an upright pose for a while, so VRChat's "Calibrate FBT" can be done standing.
     public func sendStandingPose(seconds: Double) {
-        queue.async { [self] in standingUntil = Date().addingTimeInterval(seconds); faceForward = true }
+        queue.async { [self] in
+            if settings.standing != true { standingUntil = Date().addingTimeInterval(seconds) }
+            faceForward = true
+        }
     }
 
     public func update(_ skeleton: Skeleton) {
@@ -74,9 +80,11 @@ public final class VRChatConnection: @unchecked Sendable {
         var messages = VRChatOSC.messages(skeleton: standing ? VRChatOSC.standingPose(height: height, yawDegrees: settings.yawDegrees ?? 0) : skeleton,
                                           assignment: settings.assignment,
                                           sendHeadReference: standing || settings.alignToHead != false, height: height)
-        if standing && faceForward {
+        if faceForward {
             // A single rotation message turns the tracker space to where the headset faces.
-            let facing = VRChatOSC.standingRotation(yawDegrees: settings.yawDegrees ?? 0)
+            // Live standing trackers face the camera, which is identity.
+            let facing = settings.standing == true ? simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+                : VRChatOSC.standingRotation(yawDegrees: settings.yawDegrees ?? 0)
             let e = VRChatOSC.eulerDegrees(VRChatOSC.unityRotation(facing))
             messages.append(OSCMessage("/tracking/trackers/head/rotation", [.float(e.x), .float(e.y), .float(e.z)]))
             faceForward = false

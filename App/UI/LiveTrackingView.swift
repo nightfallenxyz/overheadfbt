@@ -27,7 +27,7 @@ struct LiveTrackingView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             HStack {
-                Text(state.skeleton.orientation.label).bold()
+                Text(state.config.standingMode == true ? "Standing" : state.skeleton.orientation.label).bold()
                 Spacer()
                 Text("\(shownJoints.filter { state.skeleton.joints[$0]?.isTracked == true }.count)/\(shownJoints.count) joints")
                 Spacer()

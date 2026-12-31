@@ -27,6 +27,17 @@ struct SettingsView: View {
                 }
             }
             Section("Tracking") {
+                Picker("Position", selection: Binding(
+                    get: { state.config.standingMode == true },
+                    set: { state.config.standingMode = $0 })) {
+                    Text("In bed").tag(false)
+                    Text("Standing").tag(true)
+                }
+                .pickerStyle(.segmented)
+                if state.config.standingMode == true {
+                    Text("Stand the phone upright about waist height, 2–3 m away, with your whole body in view. Face it. No bed calibration is needed; set your height under Calibration.")
+                        .font(.footnote)
+                }
                 Toggle("Lower body only (angled camera)", isOn: Binding(
                     get: { state.config.lowerBodyOnly == true },
                     set: { state.config.lowerBodyOnly = $0 }))

@@ -31,6 +31,8 @@ final class TrackingPipeline: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         engine.calibration = config.calibration
         engine.calibration.fieldOfView = fieldOfView
+        if engine.standingMode != (config.standingMode == true) { engine.reset() }
+        engine.standingMode = config.standingMode == true
         engine.lowerBodyOnly = config.lowerBodyOnly == true
         if engine.filter.minCutoff != config.minCutoff { engine.filter.minCutoff = config.minCutoff }
         if engine.filter.beta != config.beta { engine.filter.beta = config.beta }
@@ -86,11 +88,14 @@ final class TrackingPipeline: @unchecked Sendable {
 
         lock.lock()
         var calibration = engine.calibration
-        let lowerBody = engine.lowerBodyOnly
+        let standing = engine.standingMode
+        let lowerBody = engine.lowerBodyOnly && !standing
         let wants3D = use3D && thermal != .serious && thermal != .critical
         lock.unlock()
         calibration.imageAspect = Float(CVPixelBufferGetWidth(buffer)) / Float(CVPixelBufferGetHeight(buffer))
-        let preferred = PoseEstimator.orientation(headDirection: calibration.headDirection)
+        let preferred = standing ? .up : PoseEstimator.orientation(headDirection: calibration.headDirection)
+        // Standing uses the picture's real shape for distances.
+        lock.lock(); engine.calibration.imageAspect = calibration.imageAspect; lock.unlock()
         let result = runner.run(buffer, preferred: preferred, lowerBody: lowerBody, use3D: wants3D, now: now)
         finish(result.observations, hints: result.hints, captured: captured, now: now)
     }
@@ -105,8 +110,9 @@ final class TrackingPipeline: @unchecked Sendable {
     /// What a camera phone running detection should be asked to do.
     var detectionSettings: DetectionSettings {
         lock.lock(); defer { lock.unlock() }
-        let orientation = PoseEstimator.orientation(headDirection: engine.calibration.headDirection)
-        return DetectionSettings(lowerBody: engine.lowerBodyOnly, orientation: UInt8(orientation.rawValue))
+        let orientation = engine.standingMode ? .up
+            : PoseEstimator.orientation(headDirection: engine.calibration.headDirection)
+        return DetectionSettings(lowerBody: engine.lowerBodyOnly && !engine.standingMode, orientation: UInt8(orientation.rawValue))
     }
 
     private func tick() -> TimeInterval {

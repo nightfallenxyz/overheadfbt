@@ -28,6 +28,11 @@ turn on **Settings → Use another phone as the camera** and type the pairing co
 between the phones over your Wi-Fi, encrypted. If the camera phone is the faster one, turn on
 **Run tracking on this phone** there; settings and outputs stay on the other phone.
 
+## Standing mode
+Set **Settings → Tracking → Standing**. Stand the phone upright about waist height, 2–3 m away, with your
+whole body in view, and face it. Depth is estimated from how much each limb is foreshortened, and knees
+are assumed to bend forwards. Facing toward or away is followed; side-on turns are not.
+
 ## Limits
 * From one angled camera a raised knee can be ambiguous; legs stacked or under blankets may drop out.
 * Height above the mattress is estimated from foreshortening, with Vision 3D as a hint.
