@@ -48,7 +48,8 @@ extension TrackingEngine {
             standing.metresPerUnit = standing.metresPerUnit.map { $0 + (scale - $0) * 0.15 } ?? scale
         }
 
-        if let m = standing.metresPerUnit, let pelvis, let floor = floor ?? pelvis.y - 0.53 * h / m {
+        if let m = standing.metresPerUnit, let pelvis {
+            let floor = floor ?? pelvis.y - 0.53 * h / m
             let depth = focal * m
             let origin = standing.originDepth ?? depth
             standing.originDepth = origin
