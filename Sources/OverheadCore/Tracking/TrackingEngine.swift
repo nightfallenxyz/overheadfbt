@@ -23,8 +23,6 @@ public struct TrackingEngine: Sendable {
     /// Track someone standing in front of an upright phone instead of lying on a bed.
     public var standingMode = false
     var standing = StandingState()
-    /// The last pose of each tracker relative to the waist, to bridge short losses.
-    private var held: [TrackerPoint: (offset: SIMD3<Float>, pose: TrackerPose)] = [:]
     var roll: Float = 0
     var rotations: [TrackerPoint: simd_quatf] = [:]
     var previousHeight: [JointName: Float] = [:]
@@ -40,7 +38,7 @@ public struct TrackingEngine: Sendable {
         previousHeight = [:]; spineDown = [0, 0, 1]
         legSwaps = LegSwapCorrector()
         stabilizer = PoseStabilizer()
-        standing = StandingState(); held = [:]
+        standing = StandingState()
     }
 
     /// Height of a joint's centre above the mattress when the limb rests on it.
@@ -56,28 +54,6 @@ public struct TrackingEngine: Sendable {
 
     /// - Parameter depthHint: height of each joint relative to the pelvis from Vision 3D, metres.
     public mutating func update(observations: [JointName: Observation2D], depthHint: [JointName: Float] = [:],
-                                at time: TimeInterval) -> Skeleton {
-        var skeleton = track(observations: observations, depthHint: depthHint, at: time)
-        bridge(&skeleton, at: time)
-        return skeleton
-    }
-
-    /// Keeps a briefly lost tracker where it was relative to the waist, for up to 1.5 seconds.
-    private mutating func bridge(_ s: inout Skeleton, at time: TimeInterval) {
-        let waist = s.tracker(.waist)?.position
-        if let waist {
-            for t in s.trackers { held[t.point] = (t.point == .waist ? t.position : t.position - waist, t) }
-        }
-        for (point, last) in held where s.tracker(point) == nil && time - last.pose.timestamp < 1.5 {
-            guard let anchor = waist ?? held[.waist]?.pose.position else { continue }
-            var pose = last.pose
-            pose.position = point == .waist ? last.offset : anchor + last.offset
-            pose.confidence = 0.1
-            s.trackers.append(pose)
-        }
-    }
-
-    private mutating func track(observations: [JointName: Observation2D], depthHint: [JointName: Float] = [:],
                                 at time: TimeInterval) -> Skeleton {
         let unswapped = legSwaps.correct(observations, at: time)
         let corrected = stabilizer.apply(unswapped, aspect: calibration.imageAspect, at: time)

@@ -37,6 +37,7 @@ public final class VRChatConnection: @unchecked Sendable {
     private var active = 0
     private var standingUntil = Date.distantPast
     private var faceForward = false
+    private var bridge = TrackerBridge()
 
     public init() {}
 
@@ -77,7 +78,8 @@ public final class VRChatConnection: @unchecked Sendable {
         let height = settings.height ?? 1.7
         let standing = Date() < standingUntil
         guard standing || Date().timeIntervalSince(received) < 0.3 else { active = 0; return }
-        var messages = VRChatOSC.messages(skeleton: standing ? VRChatOSC.standingPose(height: height, yawDegrees: settings.yawDegrees ?? 0) : skeleton,
+        let live = bridge.apply(skeleton, at: Date().timeIntervalSinceReferenceDate)
+        var messages = VRChatOSC.messages(skeleton: standing ? VRChatOSC.standingPose(height: height, yawDegrees: settings.yawDegrees ?? 0) : live,
                                           assignment: settings.assignment,
                                           sendHeadReference: standing || settings.alignToHead != false, height: height)
         if faceForward {

@@ -62,13 +62,12 @@ final class StandingTests: XCTestCase {
 
     func testLostLegStaysWithTheHipsBriefly() {
         var e = engine()
-        _ = run(&e, body())
-        var b = body()
-        b[.leftKnee] = nil; b[.leftAnkle] = nil
-        let points = b.mapValues { Observation2D(project($0), 0.9) }
-        XCTAssertNotNil(e.update(observations: points, at: 2.1).tracker(.leftFoot))
-        var last = Skeleton()
-        for i in 0..<90 { last = e.update(observations: points, at: 2.2 + Double(i) / 30) }
-        XCTAssertNil(last.tracker(.leftFoot))
+        let full = run(&e, body())
+        var lost = full
+        lost.trackers.removeAll { $0.point == .leftFoot }
+        var bridge = TrackerBridge()
+        _ = bridge.apply(full, at: 0)
+        XCTAssertNotNil(bridge.apply(lost, at: 1).tracker(.leftFoot))
+        XCTAssertNil(bridge.apply(lost, at: 3).tracker(.leftFoot))
     }
 }
